@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>নাইরাক ব্যাটল রয়্যাল | Lobby & Level</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; user-select: none; -webkit-user-select: none; font-family: Arial, sans-serif; }
+    body { background: #0f172a; color: #fff; overflow: hidden; touch-action: none; }
+
+    /* Lobby */
+    #lobby {
+      position: fixed; inset: 0; z-index: 20;
+      background: radial-gradient(circle at top, #1e293b 0%, #090d16 100%);
+      padding: 16px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px;
+    }
+    .lobby-top { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px; }
+    .lobby-top h1 { font-size: 22px; color: #facc15; }
+    .stat-pill { background: rgba(255,255,255,0.1); padding: 6px 12px; border-radius: 999px; font-size: 13px; font-weight: bold; }
+    .panel { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.14); border-radius: 12px; padding: 12px; }
+    .panel h2 { font-size: 15px; margin-bottom: 10px; color: #fdba74; }
+    .cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 8px; }
+    .card {
+      background: rgba(15,23,42,0.85); border: 2px solid transparent; border-radius: 10px;
+      padding: 10px; cursor: pointer; text-align: center; font-size: 13px;
+    }
+    .card.active { border-color: #facc15; background: rgba(250,204,21,0.14); }
+    .card.locked { opacity: 0.45; cursor: not-allowed; }
+    .dot { width: 22px; height: 22px; border-radius: 50%; margin: 0 auto 6px; border: 2px solid #fff; }
+    .custom-row { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+    .custom-row input { flex: 1; min-width: 140px; padding: 8px 10px; border-radius: 8px; border: none; font-size: 14px; }
+    .custom-row input[type="color"] { width: 46px; min-width: 46px; padding: 2px; height: 36px; }
+    .start-btn {
+      background: linear-gradient(90deg, #f97316, #ef4444); color: #fff; border: none;
+      padding: 14px; border-radius: 12px; font-size: 18px; font-weight: bold; cursor: pointer;
+    }
+
+    /* Game HUD */
+    canvas { display: block; }
+    #hud {
+      position: fixed; top: 10px; left: 10px; right: 10px; display: none;
+      justify-content: space-between; gap: 8px; pointer-events: none; z-index: 5; font-size: 13px; font-weight: bold;
+    }
+    .pill { background: rgba(0,0,0,0.65); padding: 6px 10px; border-radius: 18px; }
+    #hpWrap {
+      position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); display: none;
+      width: 170px; height: 12px; background: rgba(0,0,0,0.65); border: 1px solid #fff; border-radius: 10px; overflow: hidden; z-index: 5;
+    }
+    #hpFill { height: 100%; width: 100%; background: #22c55e; }
+    #joyBase {
+      position: fixed; bottom: 28px; left: 26px; width: 106px; height: 106px; display: none;
+      border-radius: 50%; background: rgba(255,255,255,0.16); border: 2px solid rgba(255,255,255,0.4); z-index: 5;
+    }
+    #joyKnob { position: absolute; width: 44px; height: 44px; left: 31px; top: 31px; border-radius: 50%; background: rgba(255,255,255,0.7); }
+    #fireBtn {
+      position: fixed; bottom: 42px; right: 26px; width: 82px; height: 82px; display: none;
+      border-radius: 50%; background: rgba(239,68,68,0.9); color: #fff; font-weight: bold; border: 3px solid #fff; z-index: 5;
+    }
+    #endBox {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.82); display: none;
+      flex-direction: column; justify-content: center; align-items: center; gap: 12px; z-index: 30; text-align: center; padding: 16px;
+    }
+    #endBox button { background: #22c55e; color: #fff; border: none; padding: 11px 24px; border-radius: 10px; font-size: 16px; font-weight: bold; cursor: pointer; }
+  </style>
+</head>
+<body>
+
+  <!-- LOBBY -->
+  <div id="lobby">
+    <div class="lobby-top">
+      <h1>নাইরাক ব্যাটল লবি</h1>
+      <div style="display:flex;gap:8px;">
+        <div class="stat-pill">Unlocked Lv: <span id="maxLvTxt">1</span></div>
+        <div class="stat-pill">Total Kills: <span id="totalKillsTxt">0</span></div>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>১. লেভেল সিলেক্ট করুন</h2>
+      <div class="cards" id="levelCards"></div>
+    </div>
+
+    <div class="panel">
+      <h2>২. প্লেয়ার সিলেক্ট করুন (নির্ধারিত বা নিজের)</h2>
+      <div class="cards" id="charCards"></div>
+      <div class="custom-row">
+        <input id="customName" placeholder="নিজের প্লেয়ারের নাম (যেমন: Naiem)" maxlength="14" />
+        <input id="customColor" type="color" value="#38bdf8" />
+        <button class="stat-pill" style="background:#2563eb;border:none;cursor:pointer;" onclick="saveCustomChar()">নিজের প্লেয়ার সেট</button>
+      </div>
+    </div>
+
+    <div class="panel">
+      <h2>৩. গান সিলেক্ট করুন</h2>
+      <div class="cards" id="gunCards"></div>
+    </div>
+
+    <button class="start-btn" onclick="startMatch()">START MATCH</button>
+  </div>
+
+  <!-- GAME -->
+  <canvas id="game"></canvas>
+  <div id="hud">
+    <div class="pill">Lv <span id="hudLv">1</span> | Alive: <span id="hudAlive">0</span></div>
+    <div class="pill">Kills: <span id="hudKills">0</span></div>
+    <div class="pill" id="hudGun">MP40</div>
+  </div>
+  <div id="hpWrap"><div id="hpFill"></div></div>
+  <div id="joyBase"><div id="joyKnob"></div></div>
+  <button id="fireBtn">FIRE</button>
+
+  <div id="endBox">
+    <h1 id="endTitle" style="font-size:32px;color:#facc15;">BOOYAH!</h1>
+    <p id="endSub"></p>
+    <button onclick="backToLobby()">লবিতে ফিরুন</button>
+  </div>
+
+  <script>
+    const CHARACTERS = [
+      { id: "alok", name: "আলোক (HP+)", color: "#facc15", hp: 130, speed: 3.3 },
+      { id: "kelly", name: "কেলি (Speed)", color: "#22d3ee", hp: 100, speed: 4.2 },
+      { id: "chrono", name: "ক্রোনো (Armor)", color: "#a855f7", hp: 150, speed: 3.0 }
+    ];
+
+    const GUNS = [
+      { id: "pistol", name: "USP Pistol", dmg: 18, speed: 10, cd: 16, pellets: 1, spread: 0.02 },
+      { id: "mp40", name: "MP40 SMG", dmg: 14, speed: 12, cd: 7, pellets: 1, spread: 0.09 },
+      { id: "m1887", name: "M1887 Shotgun", dmg: 16, speed: 11, cd: 28, pellets: 5, spread: 0.25 },
+      { id: "ak47", name: "AK47 AR", dmg: 26, speed: 13, cd: 11, pellets: 1, spread: 0.06 },
+      { id: "awm", name: "AWM Sniper", dmg: 75, speed: 20, cd: 38, pellets: 1, spread: 0.005 }
+    ];
+
+    const LEVELS = [
+      { lv: 1, enemies: 4, enemyHp: 45, enemyDmg: 6 },
+      { lv: 2, enemies: 6, enemyHp: 60, enemyDmg: 8 },
+      { lv: 3, enemies: 8, enemyHp: 75, enemyDmg: 10 },
+      { lv: 4, enemies: 11, enemyHp: 90, enemyDmg: 12 },
+      { lv: 5, enemies: 14, enemyHp: 110, enemyDmg: 14 }
+    ];
+
+    let progress = JSON.parse(localStorage.getItem("nairak_ff_save") || '{"maxLv":1,"kills":0,"custom":null}');
+    let selectedLv = 1;
+    let selectedCharId = "alok";
+    let selectedGunId = "mp40";
+
+    function saveProgress() {
+      localStorage.setItem("nairak_ff_save", JSON.stringify(progress));
+    }
+
+    function getChars() {
+      const list = [...CHARACTERS];
+      if (progress.custom) list.push(progress.custom);
+      return list;
+    }
+
+    function saveCustomChar() {
+      const name = document.getElementById("customName").value.trim() || "আমার প্লেয়ার";
+      const color = document.getElementById("customColor").value || "#38bdf8";
+      progress.custom = { id: "custom", name: `${name} (Custom)`, color, hp: 125, speed: 3.6 };
+      selectedCharId = "custom";
+      saveProgress();
+      renderLobby();
+    }
+
+    function renderLobby() {
+      document.getElementById("maxLvTxt").textContent = progress.maxLv;
+      document.getElementById("totalKillsTxt").textContent = progress.kills;
+
+      document.getElementById("levelCards").innerHTML = LEVELS.map(l => {
+        const locked = l.lv > progress.maxLv;
+        return `<div class="card ${selectedLv === l.lv ? "active" : ""} ${locked ? "locked" : ""}" onclick="${locked ? "" : `selectLv(${l.lv})`}">
+          <b>Level ${l.lv}</b><br><small>${locked ? "🔒 লক" : `${l.enemies} এনিমি`}</small>
+        </div>`;
+      }).join("");
+
+      document.getElementById("charCards").innerHTML = getChars().map(c => `
+        <div class="card ${selectedCharId === c.id ? "active" : ""}" onclick="selectChar('${c.id}')">
+          <div class="dot" style="background:${c.color}"></div>
+          <b>${c.name}</b><br><small>HP ${c.hp}</small>
+        </div>
+      `).join("");
+
+      document.getElementById("gunCards").innerHTML = GUNS.map(g => `
+        <div class="card ${selectedGunId === g.id ? "active" : ""}" onclick="selectGun('${g.id}')">
+          <b>${g.name}</b><br><small>DMG ${g.dmg}</small>
+        </div>
+      `).join("");
+    }
+
+    function selectLv(lv) { selectedLv = lv; renderLobby(); }
+    function selectChar(id) { selectedCharId = id; renderLobby(); }
+    function selectGun(id) { selectedGunId = id; renderLobby(); }
+
+    // Match Engine
+    const canvas = document.getElementById("game");
+    const ctx = canvas.getContext("2d");
+    let W = canvas.width = innerWidth, H = canvas.height = innerHeight;
+    addEventListener("resize", () => { W = canvas.width = innerWidth; H = canvas.height = innerHeight; });
+
+    const MAP = 1400;
+    let running = false, matchKills = 0, player, enemies = [], bullets = [], keys = {}, joyX = 0, joyY = 0, firing = false;
+
+    function startMatch() {
+      const ch = getChars().find(c => c.id === selectedCharId) || CHARACTERS[0];
+      const gun = GUNS.find(g => g.id === selectedGunId) || GUNS[1];
+      const lvCfg = LEVELS.find(l => l.lv === selectedLv) || LEVELS[0];
+
+      player = { x: MAP/2, y: MAP/2, r: 16, hp: ch.hp, maxHp: ch.hp, speed: ch.speed, color: ch.color, angle: 0, cd: 0, gun, lvCfg };
+      enemies = Array.from({ length: lvCfg.enemies }, () => ({
+        x: 120 + Math.random() * (MAP - 240),
+        y: 120 + Math.random() * (MAP - 240),
+        r: 15, hp: lvCfg.enemyHp, dmg: lvCfg.enemyDmg, speed: 1.4 + lvCfg.lv * 0.15, angle: Math.random() * 6.28, cd: 50
+      }));
+      bullets = [];
+      matchKills = 0;
+      running = true;
+
+      document.getElementById("lobby").style.display = "none";
+      document.getElementById("endBox").style.display = "none";
+      ["hud", "hpWrap", "joyBase", "fireBtn"].forEach(id => document.getElementById(id).style.display = id === "hud" ? "flex" : "block");
+      document.getElementById("hudLv").textContent = lvCfg.lv;
+      document.getElementById("hudGun").textContent = gun.name;
+      requestAnimationFrame(loop);
+    }
+
+    function backToLobby() {
+      running = false;
+      ["hud", "hpWrap", "joyBase", "fireBtn", "endBox"].forEach(id => document.getElementById(id).style.display = "none");
+      document.getElementById("lobby").style.display = "flex";
+      renderLobby();
+    }
+
+    addEventListener("keydown", e => keys[e.key.toLowerCase()] = true);
+    addEventListener("keyup", e => keys[e.key.toLowerCase()] = false);
+
+    const joyBase = document.getElementById("joyBase");
+    const joyKnob = document.getElementById("joyKnob");
+    let joyTouchId = null;
+    joyBase.addEventListener("touchstart", e => { joyTouchId = e.changedTouches[0].identifier; });
+    joyBase.addEventListener("touchmove", e => {
+      e.preventDefault();
+      for (const t of e.changedTouches) if (t.identifier === joyTouchId) {
+        const r = joyBase.getBoundingClientRect();
+        let dx = t.clientX - (r.left + r.width/2), dy = t.clientY - (r.top + r.height/2);
+        const d = Math.hypot(dx, dy), max = 36;
+        if (d > max) { dx = dx/d*max; dy = dy/d*max; }
+        joyKnob.style.transform = `translate(${dx}px,${dy}px)`;
+        joyX = dx/max; joyY = dy/max;
+      }
+    }, { passive: false });
+    joyBase.addEventListener("touchend", () => { joyTouchId = null; joyX = 0; joyY = 0; joyKnob.style.transform = "translate(0,0)"; });
+
+    const fireBtn = document.getElementById("fireBtn");
+    fireBtn.addEventListener("touchstart", e => { e.preventDefault(); firing = true; });
+    fireBtn.addEventListener("touchend", () => firing = false);
+    fireBtn.addEventListener("mousedown", () => firing = true);
+    addEventListener("mouseup", () => firing = false);
+
+    function fireGun() {
+      const g = player.gun;
+      for (let i = 0; i < g.pellets; i++) {
+        const a = player.angle + (Math.random() - 0.5) * g.spread;
+        bullets.push({ x: player.x + Math.cos(a)*20, y: player.y + Math.sin(a)*20, vx: Math.cos(a)*g.speed, vy: Math.sin(a)*g.speed, dmg: g.dmg, fromPlayer: true, life: 55 });
+      }
+      player.cd = g.cd;
+    }
+
+    function finishMatch(win) {
+      running = false;
+      progress.kills += matchKills;
+      let msg = `ম্যাচ কিল: ${matchKills}`;
+      if (win && selectedLv === progress.maxLv && progress.maxLv < LEVELS.length) {
+        progress.maxLv += 1;
+        msg += ` | 🎉 Level ${progress.maxLv} আনলক হয়েছে!`;
+      }
+      saveProgress();
+      document.getElementById("endTitle").textContent = win ? "BOOYAH! জয়!" : "ELIMINATED!";
+      document.getElementById("endSub").textContent = msg;
+      document.getElementById("endBox").style.display = "flex";
+    }
+
+    function loop() {
+      if (!running) return;
+      let mx = joyX, my = joyY;
+      if (keys["w"] || keys["arrowup"]) my = -1;
+      if (keys["s"] || keys["arrowdown"]) my = 1;
+      if (keys["a"] || keys["arrowleft"]) mx = -1;
+      if (keys["d"] || keys["arrowright"]) mx = 1;
+      if (mx || my) {
+        const l = Math.hypot(mx, my);
+        player.x = Math.max(20, Math.min(MAP - 20, player.x + (mx/l)*player.speed));
+        player.y = Math.max(20, Math.min(MAP - 20, player.y + (my/l)*player.speed));
+        player.angle = Math.atan2(my, mx);
+      }
+
+      let nearest = null, minD = 360;
+      for (const e of enemies) {
+        const d = Math.hypot(e.x - player.x, e.y - player.y);
+        if (d < minD) { minD = d; nearest = e; }
+      }
+      if (nearest) player.angle = Math.atan2(nearest.y - player.y, nearest.x - player.x);
+
+      if (player.cd > 0) player.cd--;
+      if ((firing || keys[" "]) && player.cd <= 0) fireGun();
+
+      for (const e of enemies) {
+        const dx = player.x - e.x, dy = player.y - e.y, d = Math.hypot(dx, dy);
+        if (d < 380) {
+          e.angle = Math.atan2(dy, dx);
+          if (d > 140) { e.x += Math.cos(e.angle)*e.speed; e.y += Math.sin(e.angle)*e.speed; }
+          if (--e.cd <= 0) {
+            bullets.push({ x: e.x + Math.cos(e.angle)*18, y: e.y + Math.sin(e.angle)*18, vx: Math.cos(e.angle)*7, vy: Math.sin(e.angle)*7, dmg: e.dmg, fromPlayer: false, life: 60 });
+            e.cd = 65;
+          }
+        }
+      }
+
+      for (let i = bullets.length - 1; i >= 0; i--) {
+        const b = bullets[i];
+        b.x += b.vx; b.y += b.vy; b.life--;
+        let hit = b.life <= 0;
+        if (!hit && b.fromPlayer) {
+          for (let j = enemies.length - 1; j >= 0; j--) {
+            if (Math.hypot(b.x - enemies[j].x, b.y - enemies[j].y) < enemies[j].r + 5) {
+              enemies[j].hp -= b.dmg; hit = true;
+              if (enemies[j].hp <= 0) { enemies.splice(j, 1); matchKills++; }
+              break;
+            }
+          }
+        } else if (!hit && !b.fromPlayer && Math.hypot(b.x - player.x, b.y - player.y) < player.r + 4) {
+          player.hp -= b.dmg; hit = true;
+        }
+        if (hit) bullets.splice(i, 1);
+      }
+
+      document.getElementById("hudAlive").textContent = enemies.length + 1;
+      document.getElementById("hudKills").textContent = matchKills;
+      document.getElementById("hpFill").style.width = Math.max(0, (player.hp / player.maxHp) * 100) + "%";
+
+      // Draw
+      ctx.fillStyle = "#1f4d24";
+      ctx.fillRect(0, 0, W, H);
+      ctx.save();
+      ctx.translate(W/2 - player.x, H/2 - player.y);
+      ctx.strokeStyle = "rgba(255,255,255,0.08)";
+      for (let x = 0; x <= MAP; x += 80) { ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, MAP); ctx.stroke(); }
+      for (let y = 0; y <= MAP; y += 80) { ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(MAP, y); ctx.stroke(); }
+
+      for (const e of enemies) {
+        ctx.save(); ctx.translate(e.x, e.y); ctx.rotate(e.angle);
+        ctx.fillStyle = "#ef4444"; ctx.beginPath(); ctx.arc(0, 0, e.r, 0, Math.PI*2); ctx.fill();
+        ctx.fillStyle = "#111"; ctx.fillRect(8, -3, 14, 6); ctx.restore();
+      }
+      ctx.save(); ctx.translate(player.x, player.y); ctx.rotate(player.angle);
+      ctx.fillStyle = player.color; ctx.beginPath(); ctx.arc(0, 0, player.r, 0, Math.PI*2); ctx.fill();
+      ctx.fillStyle = "#fff"; ctx.fillRect(10, -4, 16, 8); ctx.restore();
+
+      ctx.fillStyle = "#fef08a";
+      for (const b of bullets) { ctx.beginPath(); ctx.arc(b.x, b.y, 4, 0, Math.PI*2); ctx.fill(); }
+      ctx.restore();
+
+      if (player.hp <= 0) return finishMatch(false);
+      if (enemies.length === 0) return finishMatch(true);
+      requestAnimationFrame(loop);
+    }
+
+    renderLobby();
+  </script>
+</body>
+</html>
